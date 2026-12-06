@@ -22,16 +22,16 @@ try {
  step = "apex";
  const [apex] = await db.execute("SELECT p.memberId,m.firstName,m.lastName FROM placements p JOIN members m ON m.id=p.memberId WHERE p.orgId=? AND p.level=0",[orgId]);
  if (apex.length > 1 || (apex.length===1 && apex[0].firstName !== payload.apexName)) throw new Error("Existing unrelated apex");
- let curtisId=apex[0]?.memberId;
- if (!curtisId) {
-   const [existingCurtis]=await db.execute("SELECT id FROM members WHERE orgId=? AND firstName=? AND lastName=?",[orgId,payload.apexName,""]);
-   if (existingCurtis.length>1) throw new Error("Duplicate apex member");
-   curtisId=existingCurtis[0]?.id;
-   if(!curtisId){
+ let apexId=apex[0]?.memberId;
+ if (!apexId) {
+   const [existingApex]=await db.execute("SELECT id FROM members WHERE orgId=? AND firstName=? AND lastName=?",[orgId,payload.apexName,""]);
+   if (existingApex.length>1) throw new Error("Duplicate apex member");
+   apexId=existingApex[0]?.id;
+   if(!apexId){
      const [r]=await db.execute("INSERT INTO members (orgId,firstName,lastName,email,rank,personalVolume,status,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,payload.apexName,"","","Crown Director",0,"active","Apex designated by the organization administrator. Surname and contact details pending confirmation."]);
-     curtisId=r.insertId;
+     apexId=r.insertId;
    }
-   await db.execute("INSERT INTO placements (orgId,memberId,parentId,level,positionIndex,slotCoordinate,isLocked,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,curtisId,null,0,0,"LEVEL 0 - APEX",true,"Designated apex"]);
+   await db.execute("INSERT INTO placements (orgId,memberId,parentId,level,positionIndex,slotCoordinate,isLocked,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,apexId,null,0,0,"LEVEL 0 - APEX",true,"Designated apex"]);
  }
  step = "members";
  let added=0;
