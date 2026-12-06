@@ -28,7 +28,7 @@ try {
    if (existingApex.length>1) throw new Error("Duplicate apex member");
    apexId=existingApex[0]?.id;
    if(!apexId){
-     const [r]=await db.execute("INSERT INTO members (orgId,firstName,lastName,email,rank,personalVolume,status,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,payload.apexName,"","","Crown Director",0,"active","Apex designated by the organization administrator. Surname and contact details pending confirmation."]);
+     const [r]=await db.execute("INSERT INTO members (orgId,firstName,lastName,email,`rank`,personalVolume,status,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,payload.apexName,"","","Crown Director",0,"active","Apex designated by the organization administrator. Surname and contact details pending confirmation."]);
      apexId=r.insertId;
    }
    await db.execute("INSERT INTO placements (orgId,memberId,parentId,level,positionIndex,slotCoordinate,isLocked,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,apexId,null,0,0,"LEVEL 0 - APEX",true,"Designated apex"]);
@@ -38,7 +38,7 @@ try {
  for(const [first,last,label,email=""] of payload.contacts) {
    const [match]=await db.execute("SELECT id FROM members WHERE orgId=? AND ((firstName=? AND lastName=?) OR (?<>'' AND LOWER(email)=LOWER(?))) LIMIT 1",[orgId,first,last,email,email]);
    if(!match.length){
-     await db.execute("INSERT INTO members (orgId,firstName,lastName,email,rank,personalVolume,status,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,first,last,email,"Associate",0,"pending","Imported from supplied WhatsApp list. Original contact label: "+label+". Contact information and placement pending confirmation."]);
+     await db.execute("INSERT INTO members (orgId,firstName,lastName,email,`rank`,personalVolume,status,notes) VALUES (?,?,?,?,?,?,?,?)",[orgId,first,last,email,"Associate",0,"pending","Imported from supplied WhatsApp list. Original contact label: "+label+". Contact information and placement pending confirmation."]);
      added++;
    }
  }
