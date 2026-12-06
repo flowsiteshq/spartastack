@@ -155,12 +155,24 @@ export async function upsertUser(user: InsertUser): Promise<string> {
   if (process.env.VITEST !== "true" && process.env.DATABASE_URL) {
     try {
       const connection = await createConnection(process.env.DATABASE_URL);
-      const value = (input: unknown) => connection.escape(input ?? null);
-      const now = value(user.lastSignedIn ?? new Date());
-      const query = `INSERT INTO users (openId,name,email,loginMethod,role,lastSignedIn) VALUES (${value(user.openId)},${value(user.name)},${value(user.email)},${value(user.loginMethod)},${value(user.role ?? "user")},${now}) ON DUPLICATE KEY UPDATE name=VALUES(name),email=VALUES(email),loginMethod=VALUES(loginMethod),role=VALUES(role),lastSignedIn=VALUES(lastSignedIn)`;
-      await connection.query(query);
-      await connection.end();
-      return user.openId;
+      try {
+        // A session refresh supplies only openId and lastSignedIn. Never
+        // overwrite the persisted identity or role with insert defaults.
+        const updates = [
+          "lastSignedIn=VALUES(lastSignedIn)",
+          ...(user.name !== undefined ? ["name=VALUES(name)"] : []),
+          ...(user.email !== undefined ? ["email=VALUES(email)"] : []),
+          ...(user.loginMethod !== undefined ? ["loginMethod=VALUES(loginMethod)"] : []),
+          ...(user.role !== undefined ? ["role=VALUES(role)"] : []),
+        ];
+        await connection.query(
+          `INSERT INTO users (openId,name,email,loginMethod,role,lastSignedIn) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE ${updates.join(",")}`,
+          [user.openId, user.name ?? null, user.email ?? null, user.loginMethod ?? null, user.role ?? "user", user.lastSignedIn ?? new Date()],
+        );
+        return user.openId;
+      } finally {
+        await connection.end();
+      }
     } catch (error) {
       console.warn("[Database] Raw production auth upsert failed; using compatibility path", error instanceof Error ? error.message : "unknown error");
       if (process.env.NODE_ENV !== "test" && process.env.VITEST !== "true") throw error;
