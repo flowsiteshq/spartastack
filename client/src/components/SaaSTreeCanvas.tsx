@@ -121,7 +121,16 @@ export default function SaaSTreeCanvas({
   canRedo = false,
   highlightedPlacementId,
 }: SaaSTreeCanvasProps) {
-  const [activeLevels, setActiveLevels] = useState<number[]>([1, 2]);
+  const [visibleDepth, setVisibleDepth] = useState<number>(5);
+  const [openSlotPreference, setOpenSlotPreference] = useState<boolean | null>(null);
+  const showOpenSlots = openSlotPreference ?? totalPlacedCount <= 13;
+  const visibleMemberCount = useMemo(() => {
+    const count = (node: TreeNode | null): number => node && node.level <= visibleDepth
+      ? 1 + node.children.reduce((sum, child) => sum + count(child), 0) : 0;
+    return count(root);
+  }, [root, visibleDepth]);
+  const boardRef = React.useRef<HTMLDivElement>(null);
+  const treeRef = React.useRef<HTMLDivElement>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(0.85);
   const [isLockMode, setIsLockMode] = useState<boolean>(false);
   const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
@@ -134,19 +143,29 @@ export default function SaaSTreeCanvas({
     panY: number;
   } | null>(null);
 
-  React.useEffect(() => {
-    setZoomLevel(0.85);
+  const fitBoardView = React.useCallback(() => {
+    const board = boardRef.current;
+    const tree = treeRef.current;
+    if (!board || !tree) return;
+    const width = tree.offsetWidth;
+    const height = tree.offsetHeight;
+    if (!width || !height) return;
+    const fit = Math.min((board.clientWidth - 32) / width, (board.clientHeight - 32) / height, 0.85);
+    setZoomLevel(Math.max(0.02, fit));
     setPanOffset({ x: 0, y: 0 });
-  }, [currentOrgId]);
+  }, []);
+
+  React.useLayoutEffect(() => {
+    fitBoardView();
+  }, [fitBoardView, currentOrgId, visibleDepth, root?.placementId, totalPlacedCount, showOpenSlots]);
 
   const adjustZoom = (delta: number) => {
-    setZoomLevel((current) => Math.min(1.65, Math.max(0.45, Number((current + delta).toFixed(2)))));
+    setZoomLevel((current) => Math.min(1.65, Math.max(0.02, current * (delta > 0 ? 1.25 : 0.8))));
   };
 
   const resetBoardView = () => {
-    setZoomLevel(0.85);
-    setPanOffset({ x: 0, y: 0 });
-    toast.success("Board view reset");
+    fitBoardView();
+    toast.success("Chart fitted to board");
   };
 
   const isInteractiveCanvasTarget = (target: EventTarget | null) =>
@@ -191,11 +210,8 @@ export default function SaaSTreeCanvas({
     adjustZoom(event.deltaY > 0 ? -0.08 : 0.08);
   };
 
-  const toggleLevelFilter = (lvl: number) => {
-    setActiveLevels((prev) =>
-      prev.includes(lvl) ? prev.filter((l) => l !== lvl) : [...prev, lvl].sort()
-    );
-  };
+  // Levels are a contiguous depth so descendants never lose their ancestors.
+  const toggleLevelFilter = (lvl: number) => setVisibleDepth(lvl);
 
   const isMatchingSearch = (name: string, email: string) => {
     if (!searchHighlight.trim()) return false;
@@ -334,7 +350,7 @@ export default function SaaSTreeCanvas({
         <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
           <span className="text-xs font-semibold text-slate-600 mr-1">Levels:</span>
           {[1, 2, 3, 4, 5].map((lvl) => {
-            const isActive = activeLevels.includes(lvl);
+            const isActive = lvl <= visibleDepth;
             return (
               <button
                 key={lvl}
@@ -344,12 +360,15 @@ export default function SaaSTreeCanvas({
                     ? "bg-[#9d2025] text-white shadow-sm"
                     : "bg-[#f1efea] text-slate-600 hover:bg-[#e5dfd4]"
                 }`}
-                title={`Toggle visibility for Level ${lvl}`}
+                title={`Show Apex through Level ${lvl}`} aria-pressed={isActive}
               >
                 {lvl}
               </button>
             );
           })}
+          <button type="button" aria-pressed={showOpenSlots} onClick={() => setOpenSlotPreference(!showOpenSlots)} className="shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100">
+            {showOpenSlots ? "Hide open slots" : "Show open slots"}
+          </button>
         </div>
 
         {/* Right: Actions [Random Stack], [Auto-Fill Next], [Lock Positions], [Clear Chart], Undo/Redo */}
@@ -460,8 +479,8 @@ export default function SaaSTreeCanvas({
             <button
               onClick={resetBoardView}
               className="p-1 hover:bg-slate-200 text-slate-600 rounded ml-0.5"
-              title="Reset board view"
-              aria-label="Reset board view"
+              title="Fit entire visible chart"
+              aria-label="Fit entire visible chart"
             >
               <Maximize2 className="w-3 h-3" />
             </button>
@@ -473,7 +492,8 @@ export default function SaaSTreeCanvas({
       {/* 3×5 Visual Tree Canvas matching reference mockup */}
       {/* ======================================================== */}
       <div
-        className={`relative bg-[#fcfbf8] border border-[#e0d8cc] rounded-xl overflow-hidden min-h-[620px] p-4 sm:p-6 shadow-inner org-chart-canvas touch-none ${
+        ref={boardRef}
+        className={`relative bg-[#fcfbf8] border border-[#e0d8cc] rounded-xl overflow-hidden h-[620px] p-4 sm:p-6 shadow-inner org-chart-canvas touch-none ${
           isPanning ? "cursor-grabbing select-none" : isLockMode ? "cursor-default" : "cursor-grab"
         }`}
         onPointerDown={handleCanvasPointerDown}
@@ -488,12 +508,15 @@ export default function SaaSTreeCanvas({
           <span>Drag to move</span>
           <span className="text-slate-300">•</span>
           <span>Scroll to zoom</span>
+          <span className="text-slate-300">•</span>
+          <span>{visibleMemberCount} of {totalPlacedCount} placed members</span>
         </div>
         <div
-          className={`w-fit min-w-full mx-auto flex flex-col items-center py-4 origin-top will-change-transform ${
+          ref={treeRef}
+          className={`absolute top-4 left-1/2 w-max flex flex-col items-center py-4 origin-top will-change-transform ${
             isPanning ? "transition-none" : "transition-transform duration-200"
           }`}
-          style={{ transform: `translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomLevel})` }}
+          style={{ transform: `translateX(-50%) translate3d(${panOffset.x}px, ${panOffset.y}px, 0) scale(${zoomLevel})` }}
         >
           {!root ? (
             <div className="text-center py-20 max-w-sm mx-auto space-y-4">
@@ -533,78 +556,21 @@ export default function SaaSTreeCanvas({
                   onUnstack={() => onUnstack(root.placementId)}
                 />
 
-                {/* Gold vertical connector line down to distribution bar */}
-                <div className="w-0.5 h-8 bg-[#d3aa54] relative">
-                  <div className="w-2 h-2 rounded-full bg-[#b3832e] absolute -bottom-1 -left-[3px]" />
-                </div>
               </div>
-
-              {/* ======================================================== */}
-              {/* LEVEL 1 - FRONTLINE (3 Positions matching mockup) */}
-              {/* ======================================================== */}
-              {activeLevels.includes(1) && (
-                <div className="relative pt-6 flex items-start justify-center gap-6 sm:gap-8 lg:gap-10">
-                  {/* Horizontal Spartan red connector bus */}
-                  <div className="absolute top-0 left-20 right-20 h-0.5 bg-[#9d2025]" />
-
-                  {[0, 1, 2].map((legIndex) => {
-                    const legNode = root.children[legIndex];
-
-                    return (
-                      <div key={legIndex} className="flex flex-col items-center relative">
-                        {/* Vertical Drop from connector bus */}
-                        <div className="w-0.5 h-6 bg-[#9d2025] absolute -top-6">
-                          <div className="w-1.5 h-1.5 rounded-full bg-[#9d2025] absolute -top-0.5 -left-[2px]" />
-                        </div>
-
-                        {legNode ? (
-                          <div className="flex flex-col items-center">
-                            <Level1Card
-                              node={legNode}
-                              positionIndex={legIndex}
-                              isLockMode={isLockMode}
-                              isHighlighted={
-                                highlightedPlacementId === legNode.placementId ||
-                                isMatchingSearch(
-                                  `${legNode.member.firstName} ${legNode.member.lastName}`,
-                                  legNode.member.email
-                                )
-                              }
-                              onToggleLock={() => onToggleLock(legNode.placementId, !legNode.isLocked)}
-                              onViewDetails={() => onSelectMemberDetails(legNode.memberId)}
-                              onOpenCommunication={() => onOpenCommunication(legNode.member)}
-                              onUnstack={() => onUnstack(legNode.placementId)}
-                            />
-
-                            {/* ======================================================== */}
-                            {/* LEVEL 2 - DOWNLINES (3 slots per Level 1 leg) */}
-                            {/* ======================================================== */}
-                            {activeLevels.includes(2) && (
-                              <Level2Subtree
-                                parentNode={legNode}
-                                isLockMode={isLockMode}
-                                searchHighlight={searchHighlight}
-                                highlightedPlacementId={highlightedPlacementId}
-                                onToggleLock={onToggleLock}
-                                onViewDetails={onSelectMemberDetails}
-                                onOpenCommunication={onOpenCommunication}
-                                onUnstack={onUnstack}
-                                onAssignSlot={(pos) => onSelectSlotToAssign(legNode.placementId, pos, 2)}
-                              />
-                            )}
-                          </div>
-                        ) : (
-                          <EmptySlotCard
-                            level={1}
-                            position={legIndex + 1}
-                            onAssign={() => onSelectSlotToAssign(root.placementId, legIndex, 1)}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <LevelSubtree
+                parentNode={root}
+                level={1}
+                visibleDepth={visibleDepth}
+                showOpenSlots={showOpenSlots}
+                isLockMode={isLockMode}
+                searchHighlight={searchHighlight}
+                highlightedPlacementId={highlightedPlacementId}
+                onToggleLock={onToggleLock}
+                onViewDetails={onSelectMemberDetails}
+                onOpenCommunication={onOpenCommunication}
+                onUnstack={onUnstack}
+                onAssignSlot={onSelectSlotToAssign}
+              />
             </div>
           )}
         </div>
@@ -725,7 +691,7 @@ export default function SaaSTreeCanvas({
           </div>
           <div className="flex justify-between py-0.5 border-b border-slate-100">
             <span className="text-slate-500">Current View:</span>
-            <span className="font-bold text-slate-900">Levels 0 - 2</span>
+            <span className="font-bold text-slate-900">Levels 0 - {visibleDepth} · {visibleMemberCount} shown</span>
           </div>
           <div className="flex justify-between py-0.5 border-b border-slate-100">
             <span className="text-slate-500">Total Members:</span>
@@ -955,18 +921,15 @@ function Level1Card({
 /* ========================================================================= */
 /* LEVEL 2 SUBTREE (3 Positions per frontline parent)                         */
 /* ========================================================================= */
-function Level2Subtree({
-  parentNode,
-  isLockMode,
-  searchHighlight,
-  highlightedPlacementId,
-  onToggleLock,
-  onViewDetails,
-  onOpenCommunication,
-  onUnstack,
-  onAssignSlot,
+function LevelSubtree({
+  parentNode, level, visibleDepth, showOpenSlots, isLockMode, searchHighlight,
+  highlightedPlacementId, onToggleLock, onViewDetails, onOpenCommunication,
+  onUnstack, onAssignSlot,
 }: {
   parentNode: TreeNode;
+  level: number;
+  visibleDepth: number;
+  showOpenSlots: boolean;
   isLockMode: boolean;
   searchHighlight: string;
   highlightedPlacementId?: number | null;
@@ -974,53 +937,46 @@ function Level2Subtree({
   onViewDetails: (memberId: number) => void;
   onOpenCommunication: (member: CommunicationMember) => void;
   onUnstack: (placementId: number) => void;
-  onAssignSlot: (pos: number) => void;
+  onAssignSlot: (parentId: number, positionIndex: number, level: number) => void;
 }) {
-  const children = parentNode.children; // 3 slots
-
+  if (level > visibleDepth || level > 5) return null;
+  const slots = [0, 1, 2].filter(index => showOpenSlots || Boolean(parentNode.children[index]));
+  if (!slots.length) return null;
+  const query = searchHighlight.trim().toLowerCase();
   return (
     <div className="flex flex-col items-center mt-2">
-      {/* Vertical trunk line from Level 1 */}
-      <div className="w-0.5 h-6 bg-[#9d2025]/70 relative">
-        <div className="w-1.5 h-1.5 rounded-full bg-[#9d2025] absolute -bottom-0.5 -left-[2px]" />
-      </div>
-
-      {/* Horizontal connector bar connecting 3 children */}
-      <div className="relative pt-6 flex items-start justify-center gap-3">
-        <div className="absolute top-0 left-6 right-6 h-0.5 bg-[#9d2025]/60" />
-
-        {[0, 1, 2].map((posIndex) => {
-          const child = children[posIndex];
-
+      <div className="w-0.5 h-6 bg-[#9d2025]/70" />
+      <div className="flex items-start justify-center">
+        {slots.map((posIndex, slotOrder) => {
+          const child = parentNode.children[posIndex];
+          const Card = level === 1 ? Level1Card : Level2Card;
           return (
-            <div key={posIndex} className="flex flex-col items-center relative">
-              {/* Drop line from horizontal bar */}
-              <div className="w-0.5 h-6 bg-[#9d2025]/60 absolute -top-6">
-                <div className="w-1.5 h-1.5 rounded-full bg-[#9d2025] absolute -top-0.5 -left-[2px]" />
-              </div>
-
+            <div key={posIndex} className="relative flex flex-col items-center px-1.5 pt-6">
+              <div className="absolute top-0 h-0.5 bg-[#9d2025]/60" style={{ left: slotOrder === 0 ? "50%" : 0, right: slotOrder === slots.length - 1 ? "50%" : 0 }} />
+              <div className="absolute top-0 h-6 w-0.5 bg-[#9d2025]/60" />
               {child ? (
-                <Level2Card
-                  node={child}
-                  isLockMode={isLockMode}
-                  isHighlighted={
-                    highlightedPlacementId === child.placementId ||
-                    (Boolean(searchHighlight.trim()) &&
-                      `${child.member.firstName} ${child.member.lastName}`
-                        .toLowerCase()
-                        .includes(searchHighlight.toLowerCase().trim()))
-                  }
-                  onToggleLock={() => onToggleLock(child.placementId, !child.isLocked)}
-                  onViewDetails={() => onViewDetails(child.memberId)}
-                  onOpenCommunication={() => onOpenCommunication(child.member)}
-                  onUnstack={() => onUnstack(child.placementId)}
-                />
+                <>
+                  <Card
+                    node={child}
+                    positionIndex={posIndex}
+                    isLockMode={isLockMode}
+                    isHighlighted={highlightedPlacementId === child.placementId || (Boolean(query) &&
+                      (`${child.member.firstName} ${child.member.lastName}`.toLowerCase().includes(query) ||
+                        (child.member.email || "").toLowerCase().includes(query)))}
+                    onToggleLock={() => onToggleLock(child.placementId, !child.isLocked)}
+                    onViewDetails={() => onViewDetails(child.memberId)}
+                    onOpenCommunication={() => onOpenCommunication(child.member)}
+                    onUnstack={() => onUnstack(child.placementId)}
+                  />
+                  <LevelSubtree parentNode={child} level={level + 1} visibleDepth={visibleDepth} showOpenSlots={showOpenSlots}
+                    isLockMode={isLockMode} searchHighlight={searchHighlight}
+                    highlightedPlacementId={highlightedPlacementId} onToggleLock={onToggleLock}
+                    onViewDetails={onViewDetails} onOpenCommunication={onOpenCommunication}
+                    onUnstack={onUnstack} onAssignSlot={onAssignSlot} />
+                </>
               ) : (
-                <EmptySlotCard
-                  level={2}
-                  position={posIndex + 1}
-                  onAssign={() => onAssignSlot(posIndex)}
-                />
+                <EmptySlotCard level={level} position={posIndex + 1}
+                  onAssign={() => onAssignSlot(parentNode.placementId, posIndex, level)} />
               )}
             </div>
           );
@@ -1043,6 +999,7 @@ function Level2Card({
   onUnstack,
 }: {
   node: TreeNode;
+  positionIndex?: number;
   isLockMode: boolean;
   isHighlighted: boolean;
   onToggleLock: () => void;
@@ -1066,6 +1023,7 @@ function Level2Card({
         ) : (
           <span className="w-3" />
         )}
+        <span className="text-[9px] font-bold text-slate-500">L{node.level} · POS {node.positionIndex + 1}</span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className="text-slate-400 hover:text-slate-700 p-0.5">
