@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CommunicationMember } from "@/components/MemberCommunicationDialog";
 import {
   DropdownMenu,
@@ -781,14 +782,10 @@ function ApexCard({
       {/* Card Content with Photo, Name, Crown, PV, Legs */}
       <div className="p-3.5 flex items-center gap-3">
         <button type="button" onClick={(event) => { event.stopPropagation(); onOpenCommunication(); }} className="group relative shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#9d2025]" title={`Message ${m.firstName} ${m.lastName}`}>
-          <img
-            src={
-              m.avatarUrl ||
-              "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&h=150&q=80"
-            }
-            alt={`Message ${m.firstName} ${m.lastName}`}
-            className="w-12 h-12 rounded-lg object-cover border-2 border-[#d3aa54] shadow-sm transition-transform duration-200 group-hover:scale-[1.03]"
-          />
+          <Avatar className="w-12 h-12 rounded-lg object-cover border-2 border-[#d3aa54] shadow-sm transition-transform duration-200 group-hover:scale-[1.03]">
+            {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt={`${m.firstName} ${m.lastName}`} className="object-cover" />}
+            <AvatarFallback className="rounded-lg bg-[#f1efea] text-slate-600 text-xs font-bold">{(m.firstName?.[0] || "") + (m.lastName?.[0] || "")}</AvatarFallback>
+          </Avatar>
           <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-[#9d2025] text-[9px] font-bold text-white shadow-sm">+</span>
         </button>
         <div className="min-w-0 flex-1">
@@ -886,14 +883,10 @@ function Level1Card({
       {/* Card Content with Photo, Name, Title, PV, Legs */}
       <div className="p-3 flex items-center gap-3">
         <button type="button" onClick={(event) => { event.stopPropagation(); onOpenCommunication(); }} className="group relative shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#9d2025]" title={`Message ${m.firstName} ${m.lastName}`}>
-          <img
-            src={
-              m.avatarUrl ||
-              "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&h=150&q=80"
-            }
-            alt={`Message ${m.firstName} ${m.lastName}`}
-            className="w-11 h-11 rounded-lg object-cover border-2 border-[#e6caca] shadow-sm transition-transform duration-200 group-hover:scale-[1.03]"
-          />
+          <Avatar className="w-11 h-11 rounded-lg object-cover border-2 border-[#e6caca] shadow-sm transition-transform duration-200 group-hover:scale-[1.03]">
+            {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt={`${m.firstName} ${m.lastName}`} className="object-cover" />}
+            <AvatarFallback className="rounded-lg bg-[#f1efea] text-slate-600 text-xs font-bold">{(m.firstName?.[0] || "") + (m.lastName?.[0] || "")}</AvatarFallback>
+          </Avatar>
           <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-[#9d2025] text-[9px] font-bold text-white shadow-sm">+</span>
         </button>
         <div className="min-w-0 flex-1">
@@ -1060,14 +1053,10 @@ function Level2Card({
       {/* Photo Avatar centered */}
       <div className="flex flex-col items-center px-2 pb-2.5">
         <button type="button" onClick={(event) => { event.stopPropagation(); onOpenCommunication(); }} className="group relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[#9d2025]" title={`Message ${m.firstName} ${m.lastName}`}>
-          <img
-            src={
-              m.avatarUrl ||
-              "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&h=120&q=80"
-            }
-            alt={`Message ${m.firstName} ${m.lastName}`}
-            className="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-sm transition-transform duration-200 group-hover:scale-[1.04]"
-          />
+          <Avatar className="w-10 h-10 rounded-lg object-cover border border-slate-200 shadow-sm transition-transform duration-200 group-hover:scale-[1.04]">
+            {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt={`${m.firstName} ${m.lastName}`} className="object-cover" />}
+            <AvatarFallback className="rounded-lg bg-[#f1efea] text-slate-600 text-xs font-bold">{(m.firstName?.[0] || "") + (m.lastName?.[0] || "")}</AvatarFallback>
+          </Avatar>
           <span className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white bg-[#9d2025] text-[8px] font-bold text-white shadow-sm">+</span>
         </button>
         <div className="font-extrabold text-slate-900 text-xs truncate max-w-full text-center mt-1.5 leading-tight">
