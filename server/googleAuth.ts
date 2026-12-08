@@ -32,7 +32,7 @@ export function getGoogleOAuthConfig(env: NodeJS.ProcessEnv = process.env): Goog
   const clientId = cleanValue(env.GOOGLE_OAUTH_CLIENT_ID);
   const clientSecret = cleanValue(env.GOOGLE_OAUTH_CLIENT_SECRET);
   const redirectUri = cleanValue(env.GOOGLE_OAUTH_REDIRECT_URI);
-  const adminEmails = (env.GOOGLE_ADMIN_EMAILS ?? "")
+  const adminEmails = [env.GOOGLE_ADMIN_EMAILS, env.ADDITIONAL_GOOGLE_ADMIN_EMAILS].filter(Boolean).join(",")
     .split(",")
     .map(email => email.trim().toLowerCase())
     .filter(Boolean);
