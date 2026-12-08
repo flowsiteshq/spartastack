@@ -784,11 +784,11 @@ export async function getMembersWithPlacement(
   const db = await getDb();
   if (!db) return [];
 
-  const allMembers = await db
+  const allMembers = await withLinkedAccountAvatars(await db
     .select()
     .from(members)
     .where(eq(members.orgId, orgId))
-    .orderBy(asc(members.lastName), asc(members.firstName));
+    .orderBy(asc(members.lastName), asc(members.firstName)));
 
   const allPlacements = await db
     .select()
@@ -848,17 +848,53 @@ export async function getMembersWithPlacement(
   return result;
 }
 
+// Resolve account photos only through an active, verified email membership
+// in the same organization. Do not match unrelated accounts by name.
+async function withLinkedAccountAvatars(items: Member[]): Promise<Member[]> {
+  if (!items.length) return items;
+  const db = await getDb();
+  if (!db) return items;
+  const links = await db.select({
+    memberId: networkMemberships.memberId,
+    orgId: networkMemberships.orgId,
+    email: users.email,
+    avatarUrl: users.avatarUrl,
+  }).from(networkMemberships)
+    .innerJoin(users, eq(networkMemberships.userId, users.id))
+    .where(and(
+      inArray(networkMemberships.memberId, items.map(member => member.id)),
+      eq(networkMemberships.status, "active"),
+      eq(networkMemberships.matchMethod, "email"),
+      eq(users.loginMethod, "google"),
+    ));
+  const byId = new Map<number, typeof links>();
+  for (const link of links) {
+    const matches = byId.get(link.memberId) || [];
+    matches.push(link);
+    byId.set(link.memberId, matches);
+  }
+  return items.map(member => {
+    const email = member.email?.trim().toLowerCase();
+    const matches = (byId.get(member.id) || []).filter(link =>
+      email && link.orgId === member.orgId && link.email?.trim().toLowerCase() === email
+    );
+    return matches.length === 1 && matches[0].avatarUrl
+      ? { ...member, avatarUrl: matches[0].avatarUrl }
+      : member;
+  });
+}
+
 export async function getMemberById(id: number): Promise<Member | undefined> {
   const db = await getDb();
   if (!db) return undefined;
   const res = await db.select().from(members).where(eq(members.id, id)).limit(1);
-  return res[0];
+  return (await withLinkedAccountAvatars(res))[0];
 }
 
 export async function createMember(data: InsertMember): Promise<Member> {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
-  const avatar = data.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80";
+  const avatar = data.avatarUrl || null;
   const [result] = await db.insert(members).values({ ...data, avatarUrl: avatar });
   const created = await getMemberById(result.insertId);
   if (!created) throw new Error("Failed to create member");
@@ -1385,7 +1421,7 @@ export async function getTreeStructure(
     };
   }
 
-  const allOrgMembers = await db.select().from(members).where(eq(members.orgId, orgId));
+  const allOrgMembers = await withLinkedAccountAvatars(await db.select().from(members).where(eq(members.orgId, orgId)));
   const memberMap = new Map<number, Member>();
   for (const m of allOrgMembers) {
     memberMap.set(m.id, m);
