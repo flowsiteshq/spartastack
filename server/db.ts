@@ -477,10 +477,12 @@ export async function getOrganizations(): Promise<Organization[]> {
 export async function getOrganizationsForOwner(userId: number): Promise<Organization[]> {
   const db = await getDb();
   if (!db) return [];
+  const account = await getUserById(userId);
+  const delegated = account?.role === "admin" && account.loginMethod === "google" && account.email?.toLowerCase() === process.env.ADDITIONAL_GOOGLE_ADMIN_EMAILS?.trim().toLowerCase();
   return db
     .select()
     .from(organizations)
-    .where(eq(organizations.ownerUserId, userId))
+    .where(delegated ? sql`(${organizations.ownerUserId} = ${userId} OR ${organizations.code} = ${"SPARTA-NATION"})` : eq(organizations.ownerUserId, userId))
     .orderBy(asc(organizations.id));
 }
 
@@ -1062,7 +1064,8 @@ export type NetworkMatch = {
 
 export async function isOrganizationOwner(orgId: number, userId: number): Promise<boolean> {
   const org = await getOrganizationById(orgId);
-  return Boolean(org?.ownerUserId && org.ownerUserId === userId);
+  const account = await getUserById(userId);
+  return Boolean(org && (org.ownerUserId === userId || (org.code === "SPARTA-NATION" && account?.role === "admin" && account.loginMethod === "google" && account.email?.toLowerCase() === process.env.ADDITIONAL_GOOGLE_ADMIN_EMAILS?.trim().toLowerCase())));
 }
 
 export async function claimUnownedOrganizationsForCreator(userId: number): Promise<void> {
